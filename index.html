@@ -1,0 +1,53 @@
+
+<!DOCTYPE html>
+<html lang="pl">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0,
+          maximum-scale=1.0, user-scalable=no">
+
+    <title>AR Cards</title>
+
+    <link rel="stylesheet" href="/style.css">
+</head>
+
+<body>
+
+    <div id="ar-container"></div>
+
+    <div id="interface">
+
+        <div id="welcome">
+            <h1>Kartki świąteczne</h1>
+
+            <p>
+                Skieruj kamerę na przód z kartki,
+                aby odkryć jej zawartość.
+            </p>
+
+            <button id="start-button">
+                URUCHOM AR
+            </button>
+        </div>
+
+        <div id="loading" class="hidden">
+            Ładowanie modeli 3D...
+        </div>
+
+        <div id="status">
+            Oczekiwanie na kartę...
+        </div>
+
+        <button id="stop-button" class="hidden">
+            ZATRZYMAJ
+        </button>
+
+    </div>
+
+    <script type="module" src="/main.js"></script>
+
+</body>
+</html>

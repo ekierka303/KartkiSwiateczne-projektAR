@@ -184,7 +184,23 @@ const MASK_MATERIAL = new THREE.MeshBasicMaterial({
     transparent: false,
     blending: THREE.NoBlending
 });
+// ==================================================
+// Flat shading
+// ==================================================
+function setFlatShading(model) {
+    model.traverse(child => {
+        if (!child.isMesh || !child.material) return;
 
+        const materials = Array.isArray(child.material)
+        ? child.material
+        : [child.material];
+
+        materials.forEach(material => {
+            material.flatShading = true;
+            material.needsUpdate = true;
+        });
+    });
+}
 // ==================================================
 // 7. POMOCNICZE
 // ==================================================

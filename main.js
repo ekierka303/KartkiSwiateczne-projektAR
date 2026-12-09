@@ -25,7 +25,18 @@ const SETTINGS = {
     externalTextureAlphaMode: "auto",
     alphaTest: 0.5,
 
-    debug: true
+    debug: true,
+
+    // WYGŁADZANIE TRACKINGU
+    // Większa wartość = szybsze podążanie za targetem, mniejsze opóźnienie.
+    positionSmoothing: 7.0,
+    rotationSmoothing: 8.0,
+    scaleSmoothing: 7.0,
+
+    // Po utracie targetu utrzymaj ostatni obraz, a potem go wygaszaj.
+    trackingLostHold: 0.25,
+    trackingFadeSpeed: 5.0,
+    trackingHideThreshold: 0.015
 };
 
 // ==================================================
@@ -47,13 +58,13 @@ const cards = Array.from({ length: 12 }, (_, index) => {
         model: {
             position: [0, 0, 0],
             rotation: [0, 0, 0],
-            scale: [0.28, 0.28, 0.28]
+            scale: [0.30, 0.30, 0.30]
         },
 
         mask: {
             position: [0, 0, 0],
             rotation: [0, 0, 0],
-            scale: [0.28, 0.28, 0.28]
+            scale: [0.30, 0.30, 0.30]
         },
 
         animation: {
@@ -96,19 +107,18 @@ const cards = Array.from({ length: 12 }, (_, index) => {
 // 3. INDYWIDUALNE USTAWIENIA
 // ==================================================
 
-
- // cards[2].model.position = [0.7, -1, -2];          *
- // cards[2].model.rotation = [0, -90, 0];
- // cards[2].model.scale = [0.3, 0.3, 0.3];
- //
- //
- // cards[2].mask.position = [0.7, -1, -2];
- // cards[2].mask.rotation = [0, -90, 0];
- // cards[2].mask.scale = [0.3, 0.3, 0.3];
- //
- // cards[2].animation.clip = null;
- // cards[2].animation.speed = 1.0;
 /*
+ c *ards[0].model.position = [0, 0, 0];
+ cards[0].model.rotation = [0, 0, 0];
+ cards[0].model.scale = [0.003, 0.003, 0.003];
+
+ cards[0].mask.position = [0, 0, 0];
+ cards[0].mask.rotation = [0, 0, 0];
+ cards[0].mask.scale = [0.003, 0.003, 0.003];
+
+ cards[0].animation.clip = null;
+ cards[0].animation.speed = 1.0;
+
  // Przykład zewnętrznych tekstur dla wszystkich materiałów karty 1:
  cards[0].externalTextures = {
  "*": {
@@ -174,22 +184,7 @@ const MASK_MATERIAL = new THREE.MeshBasicMaterial({
     transparent: false,
     blending: THREE.NoBlending
 });
-// Flat shading
 
-function setFlatShading(model) {
-    model.traverse(child => {
-        if (!child.isMesh || !child.material) return;
-
-        const materials = Array.isArray(child.material)
-        ? child.material
-        : [child.material];
-
-        materials.forEach(material => {
-            material.flatShading = true;
-            material.needsUpdate = true;
-        });
-    });
-}
 // ==================================================
 // 7. POMOCNICZE
 // ==================================================
@@ -306,7 +301,6 @@ async function loadGLB(path, signal) {
 
     return gltf;
 }
-
 // ==================================================
 // 10. PRZYGOTOWANIE TEKSTUR GLB
 // ==================================================
@@ -341,7 +335,7 @@ function prepareGLTFMaterial(material) {
 // ==================================================
 // 11. WCZYTYWANIE ZEWNĘTRZNYCH TEKSTUR PNG/JPG
 // ==================================================
-/*
+
 async function loadExternalTexture(path, cardFolder, isColorTexture) {
     const url = textureURL(path, cardFolder);
     const texture = await textureLoader.loadAsync(url);
@@ -465,7 +459,7 @@ async function applyExternalTextures(model, config) {
     });
 
     await Promise.all(jobs);
-}*/
+}
 
 // ==================================================
 // 12. PRZYGOTOWANIE MODELU
@@ -487,13 +481,12 @@ async function prepareModel(gltf, config) {
     });
 
     // Tekstury zewnętrzne mogą nadpisać mapy zapisane w GLB.
-    // await applyExternalTextures(model, config);
-    // setFlatShading(model);
-    // model.updateMatrixWorld(true);
+    await applyExternalTextures(model, config);
+
+    model.updateMatrixWorld(true);
 
     return model;
 }
-
 
 // ==================================================
 // 13. PRZYGOTOWANIE MASKI
@@ -611,7 +604,21 @@ function createCardState(config) {
         loadPromise: null,
         controller: null,
 
+        // poseRoot jest niezależny od surowego anchoru MindAR.
+        // Jego transformację aktualizuje nasz filtr wygładzający.
+        poseRoot: new THREE.Group(),
         root: new THREE.Group(),
+        anchor: null,
+
+        poseInitialized: false,
+        smoothPosition: new THREE.Vector3(),
+        smoothQuaternion: new THREE.Quaternion(),
+        smoothScale: new THREE.Vector3(1, 1, 1),
+
+        // Stan wygaszania po utracie targetu.
+        lostAt: null,
+        fade: 1,
+        fadeMaterials: [],
 
         model: null,
         mask: null,
@@ -679,6 +686,7 @@ async function loadCard(state, currentSession) {
 
         state.model = model;
         state.mask = mask;
+        state.fadeMaterials = collectFadeMaterials(model);
         state.mixer = setupAnimation(model, modelGltf.animations, config);
 
         if (!isValid()) {
@@ -702,6 +710,9 @@ async function loadCard(state, currentSession) {
         state.loaded = true;
         state.loading = false;
         state.root.visible = state.found;
+        state.fade = state.found ? 1 : 0;
+        state.lostAt = state.found ? null : state.lostAt;
+        applyModelFade(state, state.fade);
         state.error = null;
 
         console.log(`Załadowano: ${config.name}`);
@@ -722,6 +733,7 @@ async function loadCard(state, currentSession) {
         state.model = null;
         state.mask = null;
         state.mixer = null;
+        state.fadeMaterials = [];
 
         state.loaded = false;
         state.loading = false;
@@ -740,7 +752,6 @@ async function loadCard(state, currentSession) {
         }
     }
 }
-
 // ==================================================
 // 18. LAZY LOADING + CACHE
 // ==================================================
@@ -807,8 +818,10 @@ function onCardFound(state) {
     state.found = true;
     updateStatus();
 
+    state.lostAt = null;
+    state.root.visible = true;
+
     if (state.loaded) {
-        state.root.visible = true;
         return;
     }
 
@@ -826,7 +839,11 @@ function onCardFound(state) {
 
 function onCardLost(state) {
     state.found = false;
-    state.root.visible = false;
+
+    // Nie ukrywamy modelu od razu. Zatrzymujemy ostatnią transformację,
+    // czekamy przez trackingLostHold, a następnie wygaszamy model.
+    state.lostAt = performance.now() / 1000;
+
     updateStatus();
 }
 
@@ -860,19 +877,22 @@ function initializeAR() {
         new THREE.AmbientLight(0xffffff, SETTINGS.ambientIntensity)
     );
 
-    // const light = new THREE.DirectionalLight(
-    //     0xdddddd,
-    //     SETTINGS.directionalIntensity
-    // );
-    //
-    // light.position.set(4, 2, 3);
-    //scene.add(light);
+    const light = new THREE.DirectionalLight(
+        0xdddddd,
+        SETTINGS.directionalIntensity
+    );
+
+    light.position.set(4, 2, 3);
+    scene.add(light);
 
     cards.forEach((config, index) => {
         const anchor = mindar.addAnchor(index);
         const state = createCardState(config);
 
-        anchor.group.add(state.root);
+        state.anchor = anchor.group;
+        state.poseRoot.add(state.root);
+        scene.add(state.poseRoot);
+
         cardStates.push(state);
 
         anchor.onTargetFound = () => onCardFound(state);
@@ -881,22 +901,138 @@ function initializeAR() {
 }
 
 // ==================================================
-// 24. PĘTLA RENDEROWANIA
+// 24. WYGŁADZANIE TRANSFORMACJI I WYGASZANIE
 // ==================================================
+
+const rawPosition = new THREE.Vector3();
+const rawQuaternion = new THREE.Quaternion();
+const rawScale = new THREE.Vector3();
+
+function collectFadeMaterials(model) {
+    const result = [];
+    const seen = new Set();
+
+    model.traverse(child => {
+        if (!child.isMesh || !child.material) return;
+
+        const materials = Array.isArray(child.material)
+        ? child.material
+        : [child.material];
+
+        materials.forEach(material => {
+            if (!material || seen.has(material)) return;
+            seen.add(material);
+
+            result.push({
+                material,
+                opacity: material.opacity,
+                transparent: material.transparent,
+                depthWrite: material.depthWrite
+            });
+        });
+    });
+
+    return result;
+}
+
+function applyModelFade(state, amount) {
+    const fade = THREE.MathUtils.clamp(amount, 0, 1);
+
+    for (const item of state.fadeMaterials) {
+        const material = item.material;
+
+        if (fade >= 0.999) {
+            material.opacity = item.opacity;
+            material.transparent = item.transparent;
+            material.depthWrite = item.depthWrite;
+        } else {
+            material.transparent = true;
+            material.opacity = item.opacity * fade;
+
+            // W trakcie zanikania wyłączamy zapis głębokości,
+            // aby półprzezroczyste powierzchnie nie zasłaniały się błędnie.
+            material.depthWrite = false;
+        }
+
+        material.needsUpdate = true;
+    }
+}
+
+function updateSmoothedPose(state, delta) {
+    if (!state.found || !state.anchor) return;
+
+    // MindAR aktualizuje macierz anchor.group. Odczytujemy ją,
+    // ale nie zmieniamy jej — filtr działa na osobnej grupie poseRoot.
+    state.anchor.updateWorldMatrix(true, false);
+    state.anchor.matrixWorld.decompose(rawPosition, rawQuaternion, rawScale);
+
+    if (!state.poseInitialized) {
+        state.smoothPosition.copy(rawPosition);
+        state.smoothQuaternion.copy(rawQuaternion);
+        state.smoothScale.copy(rawScale);
+        state.poseInitialized = true;
+    } else {
+        const positionAlpha = 1 - Math.exp(-SETTINGS.positionSmoothing * delta);
+        const rotationAlpha = 1 - Math.exp(-SETTINGS.rotationSmoothing * delta);
+        const scaleAlpha = 1 - Math.exp(-SETTINGS.scaleSmoothing * delta);
+
+        state.smoothPosition.lerp(rawPosition, positionAlpha);
+        state.smoothQuaternion.slerp(rawQuaternion, rotationAlpha);
+        state.smoothScale.lerp(rawScale, scaleAlpha);
+    }
+
+    state.poseRoot.position.copy(state.smoothPosition);
+    state.poseRoot.quaternion.copy(state.smoothQuaternion);
+    state.poseRoot.scale.copy(state.smoothScale);
+}
+
+function updateCardFade(state, delta, now) {
+    if (!state.loaded) return;
+
+    let targetFade = 1;
+
+    if (!state.found && state.lostAt !== null) {
+        const lostDuration = now - state.lostAt;
+
+        if (lostDuration >= SETTINGS.trackingLostHold) {
+            targetFade = 0;
+        }
+    }
+
+    const fadeAlpha = 1 - Math.exp(-SETTINGS.trackingFadeSpeed * delta);
+    state.fade += (targetFade - state.fade) * fadeAlpha;
+
+    if (state.found) {
+        state.root.visible = true;
+    }
+
+    applyModelFade(state, state.fade);
+
+    if (!state.found && state.fade <= SETTINGS.trackingHideThreshold) {
+        state.fade = 0;
+        applyModelFade(state, 0);
+        state.root.visible = false;
+    }
+}
 
 function renderLoop() {
     if (!running || !renderer) return;
 
     const delta = Math.min(clock.getDelta(), 0.05);
+    const now = performance.now() / 1000;
 
     for (const state of cardStates) {
-        if (!state.found || !state.mixer) continue;
-        state.mixer.update(delta);
+        updateSmoothedPose(state, delta);
+        updateCardFade(state, delta, now);
+
+        // Animacje GLB działają również podczas krótkiego wygaszania.
+        if (state.loaded && state.mixer && state.root.visible) {
+            state.mixer.update(delta);
+        }
     }
 
     renderer.render(scene, camera);
 }
-
 // ==================================================
 // 25. CZYSZCZENIE SESJI
 // ==================================================
@@ -915,10 +1051,19 @@ function cleanupStates() {
 
         disposeTree(state.root);
         state.root.clear();
+        state.poseRoot.remove(state.root);
+
+        if (state.poseRoot.parent) {
+            state.poseRoot.parent.remove(state.poseRoot);
+        }
 
         state.model = null;
         state.mask = null;
         state.mixer = null;
+        state.fadeMaterials = [];
+        state.anchor = null;
+        state.poseInitialized = false;
+        state.lostAt = null;
 
         state.loaded = false;
         state.loading = false;
@@ -927,6 +1072,7 @@ function cleanupStates() {
 
     cardStates.length = 0;
 }
+
 // ==================================================
 // 26. START AR
 // ==================================================

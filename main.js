@@ -898,7 +898,7 @@ function initializeAR() {
         SETTINGS.directionalIntensity
     );
 
-    light.position.set(4, 2, 3);
+    //light.position.set(4, 2, 3);
     scene.add(light);
 
     cards.forEach((config, index) => {

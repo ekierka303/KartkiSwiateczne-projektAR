@@ -15,7 +15,7 @@ const SETTINGS = {
     pixelRatio: 1.0,
 
     ambientIntensity: 1.5,
-    directionalIntensity: 2.0,
+    directionalIntensity: 0.0,
     
     externalTextureAlphaMode: "auto",
     alphaTest: 0.5,

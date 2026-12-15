@@ -16,12 +16,7 @@ const SETTINGS = {
 
     ambientIntensity: 1.5,
     directionalIntensity: 2.0,
-
-    // Ustawienia przezroczystości dla ZEWNĘTRZNYCH tekstur:
-    // "blend"   - płynna przezroczystość PNG,
-    // "cutout"  - wycinanie na podstawie alphaTest,
-    // "opaque"  - bez przezroczystości,
-    // "auto"    - nie zmieniaj ustawień materiału GLB.
+    
     externalTextureAlphaMode: "auto",
     alphaTest: 0.5,
 
@@ -75,68 +70,9 @@ const cards = Array.from({ length: 12 }, (_, index) => {
             speed: 1
         },
 
-        // ZEWNĘTRZNE TEKSTURY OBRAZKOWE
-        //
-        // GLB może już zawierać tekstury - wtedy GLTFLoader
-        // wczytuje je automatycznie i ten obiekt może pozostać pusty.
-        //
-        // Możesz jednak nadpisać lub dodać mapy z plików PNG/JPG.
-        //
-        // Klucz "*" oznacza wszystkie materiały.
-        // Możesz też wpisać dokładną nazwę materiału z Blendera.
-        //
-        // Ścieżki są względne wobec folderu danej karty.
-        //
-        // Przykład:
-        // externalTextures: {
-        //     "*": {
-        //         map: "textures/albedo.png",
-        //         normalMap: "textures/normal.png",
-        //         roughnessMap: "textures/roughness.png",
-        //         metalnessMap: "textures/metalness.png",
-        //         alphaMap: "textures/alpha.png",
-        //         alphaMode: "blend"
-        //     }
-        // }
-
-        externalTextures: {}
     };
 });
 
-// ==================================================
-// 3. INDYWIDUALNE USTAWIENIA
-// ==================================================
-
-/*
- c *ards[0].model.position = [0, 0, 0];
- cards[0].model.rotation = [0, 0, 0];
- cards[0].model.scale = [0.003, 0.003, 0.003];
-
- cards[0].mask.position = [0, 0, 0];
- cards[0].mask.rotation = [0, 0, 0];
- cards[0].mask.scale = [0.003, 0.003, 0.003];
-
- cards[0].animation.clip = null;
- cards[0].animation.speed = 1.0;
-
- // Przykład zewnętrznych tekstur dla wszystkich materiałów karty 1:
- cards[0].externalTextures = {
- "*": {
- map: "textures/kolor.png",
-normalMap: "textures/normal.png",
-roughnessMap: "textures/roughness.png",
-alphaMode: "blend"
-}
-};
-
-// Przykład tylko dla materiału o nazwie "Material.001":
-cards[0].externalTextures = {
-"Material.001": {
-map: "textures/material001_color.png",
-alphaMode: "cutout"
-}
-};
-*/
 
 // ==================================================
 // 4. ELEMENTY HTML
@@ -196,7 +132,7 @@ function setFlatShading(model) {
         : [child.material];
 
         materials.forEach(material => {
-            material.flatShading = true;
+            //material.flatShading = true;
             material.needsUpdate = true;
         });
     });
